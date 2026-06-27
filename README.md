@@ -1,0 +1,35 @@
+# AXi SKM BS Editor
+
+UE5.5 editor plugin for batch editing Skeletal Mesh morph target names.
+
+## Features
+
+- Opens as an independent Nomad tab from `Window > AXi Morph Target Editor`.
+- Selects a `USkeletalMesh` asset in the tool window.
+- Supports preview-first rename rules:
+  - delete the first N characters
+  - delete specific text
+  - replace text
+  - add prefix
+  - add suffix
+  - insert text before specific text
+  - insert text after specific text
+  - complex edit mode
+- Complex edit mode runs in this order:
+  - filter by contains or does-not-contain text
+  - delete specified text, first N characters, and/or last N characters
+  - add prefix, suffix, and/or insert text before or after an anchor
+  - replace text
+- Empty complex edit fields are skipped.
+- The primary button changes from `预览` to `应用` after a valid preview.
+- Name collisions are shown as merge actions.
+- Merge actions require a second confirmation before applying.
+- Merge behavior sums morph deltas for matching LOD and `SourceIdx`, keeps one final morph target, and removes the merged sources.
+
+## Build
+
+The plugin was verified with UE 5.5:
+
+```powershell
+& 'C:\Program Files\Epic Games\UE_5.5\Engine\Build\BatchFiles\RunUAT.bat' BuildPlugin -Plugin='C:\path\to\AXiSKMbsEditor.uplugin' -Package='C:\path\to\Build\AXiSKMbsEditor' -TargetPlatforms=Win64 -Rocket
+```

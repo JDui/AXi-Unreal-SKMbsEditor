@@ -1,0 +1,19 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "0.1.0",
+	"FriendlyName": "AXi SKM BS Editor",
+	"Description": "Editor window for previewing, renaming, and merging skeletal mesh morph targets.",
+	"Category": "Animation",
+	"CreatedBy": "AXi",
+	"CanContainContent": false,
+	"IsBetaVersion": true,
+	"Installed": false,
+	"Modules": [
+		{
+			"Name": "AXiSKMbsEditor",
+			"Type": "Editor",
+			"LoadingPhase": "Default"
+		}
+	]
+}
