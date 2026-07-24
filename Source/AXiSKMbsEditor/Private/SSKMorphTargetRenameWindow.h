@@ -27,7 +27,8 @@ enum class EAXiMorphRenameMode : uint8
 enum class EAXiMorphFilterMode : uint8
 {
 	Contains,
-	DoesNotContain
+	DoesNotContain,
+	Selected
 };
 
 enum class EAXiMorphComplexInsertPlacement : uint8
@@ -78,6 +79,7 @@ public:
 	SLATE_END_ARGS()
 
 	void Construct(const FArguments& InArgs);
+	void ConfigureSelectedMorphTargets(USkeletalMesh* InMesh, const TArray<FName>& InSelectedMorphTargetNames);
 
 private:
 	using FPreviewRowPtr = TSharedPtr<FAXiMorphRenamePreviewRow>;
@@ -108,6 +110,7 @@ private:
 	EVisibility GetSearchTextVisibility() const;
 	EVisibility GetAddTextVisibility() const;
 	EVisibility GetComplexEditVisibility() const;
+	EVisibility GetComplexFilterTextVisibility() const;
 
 	void SetOperation(EAXiMorphRenameMode InMode);
 	void SetLeadingCharacters(int32 InValue);
@@ -138,6 +141,8 @@ private:
 	FText GetComplexReplaceSearchText() const;
 	void SetComplexReplaceWithText(const FText& InText);
 	FText GetComplexReplaceWithText() const;
+	void SelectComplexFilterMode(EAXiMorphFilterMode InMode);
+	void RefreshSelectedMorphTargetNames();
 
 	static FText GetModeText(EAXiMorphRenameMode InMode);
 	static FString MakeTemporaryMorphName(const FString& Prefix);
@@ -153,6 +158,7 @@ private:
 	FString AddText;
 	EAXiMorphFilterMode ComplexFilterMode = EAXiMorphFilterMode::Contains;
 	FString ComplexFilterText;
+	TSet<FName> SelectedMorphTargetNames;
 	FString ComplexDeleteText;
 	int32 ComplexDeleteLeadingCharacters = 0;
 	int32 ComplexDeleteTrailingCharacters = 0;

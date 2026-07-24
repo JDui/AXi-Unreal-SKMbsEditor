@@ -1,5 +1,6 @@
 #include "SSKMorphTargetRenameWindow.h"
 
+#include "AXiMorphTargetSelection.h"
 #include "Animation/MorphTarget.h"
 #include "AssetRegistry/AssetData.h"
 #include "Editor.h"
@@ -285,6 +286,20 @@ void SSKMorphTargetRenameWindow::Construct(const FArguments& InArgs)
 	];
 }
 
+void SSKMorphTargetRenameWindow::ConfigureSelectedMorphTargets(
+	USkeletalMesh* InMesh,
+	const TArray<FName>& InSelectedMorphTargetNames)
+{
+	SelectedMesh = InMesh;
+	SelectedMorphTargetNames = TSet<FName>(InSelectedMorphTargetNames);
+	CurrentMode = EAXiMorphRenameMode::ComplexEdit;
+	ComplexFilterMode = EAXiMorphFilterMode::Selected;
+	StatusText = FText::Format(
+		LOCTEXT("SelectedMorphTargetsConfiguredStatus", "已配置 {0} 个选中项。"),
+		FText::AsNumber(SelectedMorphTargetNames.Num()));
+	InvalidatePreview();
+}
+
 TSharedRef<SWidget> SSKMorphTargetRenameWindow::BuildMeshPicker()
 {
 	return SNew(SVerticalBox)
@@ -522,9 +537,7 @@ TSharedRef<SWidget> SSKMorphTargetRenameWindow::BuildRuleControls()
 					.Text(LOCTEXT("ComplexFilterContains", "包含指定文本"))
 					.OnClicked_Lambda([this]()
 					{
-						ComplexFilterMode = EAXiMorphFilterMode::Contains;
-						StatusText = LOCTEXT("RuleChangedStatus", "规则已更改，重新预览后再应用。");
-						InvalidatePreview();
+						SelectComplexFilterMode(EAXiMorphFilterMode::Contains);
 						return FReply::Handled();
 					})
 				]
@@ -534,9 +547,17 @@ TSharedRef<SWidget> SSKMorphTargetRenameWindow::BuildRuleControls()
 					.Text(LOCTEXT("ComplexFilterDoesNotContain", "不包含指定文本"))
 					.OnClicked_Lambda([this]()
 					{
-						ComplexFilterMode = EAXiMorphFilterMode::DoesNotContain;
-						StatusText = LOCTEXT("RuleChangedStatus", "规则已更改，重新预览后再应用。");
-						InvalidatePreview();
+						SelectComplexFilterMode(EAXiMorphFilterMode::DoesNotContain);
+						return FReply::Handled();
+					})
+				]
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					SNew(SButton)
+					.Text(LOCTEXT("ComplexFilterSelected", "选中项"))
+					.OnClicked_Lambda([this]()
+					{
+						SelectComplexFilterMode(EAXiMorphFilterMode::Selected);
 						return FReply::Handled();
 					})
 				]
@@ -549,14 +570,14 @@ TSharedRef<SWidget> SSKMorphTargetRenameWindow::BuildRuleControls()
 		[
 			SNew(STextBlock)
 			.Text(LOCTEXT("ComplexFilterTextLabel", "文本"))
-			.Visibility(this, &SSKMorphTargetRenameWindow::GetComplexEditVisibility)
+			.Visibility(this, &SSKMorphTargetRenameWindow::GetComplexFilterTextVisibility)
 		]
 
 		+ SGridPanel::Slot(1, 6)
 		.Padding(0.0f, 0.0f, 0.0f, 6.0f)
 		[
 			SNew(SEditableTextBox)
-			.Visibility(this, &SSKMorphTargetRenameWindow::GetComplexEditVisibility)
+			.Visibility(this, &SSKMorphTargetRenameWindow::GetComplexFilterTextVisibility)
 			.Text(this, &SSKMorphTargetRenameWindow::GetComplexFilterText)
 			.OnTextChanged(this, &SSKMorphTargetRenameWindow::SetComplexFilterText)
 		]
@@ -837,7 +858,12 @@ TSharedRef<SWidget> SSKMorphTargetRenameWindow::BuildPreviewList()
 
 void SSKMorphTargetRenameWindow::OnMeshSelected(const FAssetData& AssetData)
 {
+	USkeletalMesh* PreviousMesh = SelectedMesh.Get();
 	SelectedMesh = Cast<USkeletalMesh>(AssetData.GetAsset());
+	if (SelectedMesh.Get() != PreviousMesh)
+	{
+		SelectedMorphTargetNames.Reset();
+	}
 	InvalidatePreview();
 
 	if (USkeletalMesh* Mesh = SelectedMesh.Get())
@@ -895,6 +921,12 @@ void SSKMorphTargetRenameWindow::BuildPreview()
 		StatusText = LOCTEXT("InvalidRuleStatus", "规则输入不完整。");
 		InvalidatePreview();
 		return;
+	}
+
+	if (CurrentMode == EAXiMorphRenameMode::ComplexEdit &&
+		ComplexFilterMode == EAXiMorphFilterMode::Selected)
+	{
+		RefreshSelectedMorphTargetNames();
 	}
 
 	const TArray<TObjectPtr<UMorphTarget>>& MorphTargets = Mesh->GetMorphTargets();
@@ -1246,7 +1278,15 @@ FString SSKMorphTargetRenameWindow::ApplyRuleToName(const FString& SourceName, F
 	}
 	case EAXiMorphRenameMode::ComplexEdit:
 	{
-		if (!ComplexFilterText.IsEmpty())
+		if (ComplexFilterMode == EAXiMorphFilterMode::Selected)
+		{
+			if (!SelectedMorphTargetNames.Contains(FName(*SourceName)))
+			{
+				OutDetail = LOCTEXT("ComplexSelectedFilterSkippedDetail", "不在选中项中，跳过。");
+				return SourceName;
+			}
+		}
+		else if (!ComplexFilterText.IsEmpty())
 		{
 			const bool bContainsFilterText = SourceName.Contains(ComplexFilterText);
 			const bool bPassesFilter = ComplexFilterMode == EAXiMorphFilterMode::Contains ? bContainsFilterText : !bContainsFilterText;
@@ -1456,6 +1496,14 @@ EVisibility SSKMorphTargetRenameWindow::GetComplexEditVisibility() const
 	return CurrentMode == EAXiMorphRenameMode::ComplexEdit ? EVisibility::Visible : EVisibility::Collapsed;
 }
 
+EVisibility SSKMorphTargetRenameWindow::GetComplexFilterTextVisibility() const
+{
+	return CurrentMode == EAXiMorphRenameMode::ComplexEdit &&
+		ComplexFilterMode != EAXiMorphFilterMode::Selected
+		? EVisibility::Visible
+		: EVisibility::Collapsed;
+}
+
 void SSKMorphTargetRenameWindow::SetOperation(EAXiMorphRenameMode InMode)
 {
 	CurrentMode = InMode;
@@ -1501,9 +1549,17 @@ FText SSKMorphTargetRenameWindow::GetAddText() const
 
 FText SSKMorphTargetRenameWindow::GetComplexFilterModeText() const
 {
-	return ComplexFilterMode == EAXiMorphFilterMode::Contains
-		? LOCTEXT("ComplexFilterModeContainsText", "包含指定文本")
-		: LOCTEXT("ComplexFilterModeDoesNotContainText", "不包含指定文本");
+	switch (ComplexFilterMode)
+	{
+	case EAXiMorphFilterMode::Contains:
+		return LOCTEXT("ComplexFilterModeContainsText", "包含指定文本");
+	case EAXiMorphFilterMode::DoesNotContain:
+		return LOCTEXT("ComplexFilterModeDoesNotContainText", "不包含指定文本");
+	case EAXiMorphFilterMode::Selected:
+		return LOCTEXT("ComplexFilterModeSelectedText", "选中项");
+	default:
+		return FText::GetEmpty();
+	}
 }
 
 FText SSKMorphTargetRenameWindow::GetComplexInsertPlacementText() const
@@ -1523,6 +1579,30 @@ void SSKMorphTargetRenameWindow::SetComplexFilterText(const FText& InText)
 FText SSKMorphTargetRenameWindow::GetComplexFilterText() const
 {
 	return FText::FromString(ComplexFilterText);
+}
+
+void SSKMorphTargetRenameWindow::SelectComplexFilterMode(const EAXiMorphFilterMode InMode)
+{
+	ComplexFilterMode = InMode;
+	if (ComplexFilterMode == EAXiMorphFilterMode::Selected)
+	{
+		RefreshSelectedMorphTargetNames();
+		StatusText = FText::Format(
+			LOCTEXT("SelectedMorphTargetsRefreshedStatus", "已读取 {0} 个选中项，重新预览后再应用。"),
+			FText::AsNumber(SelectedMorphTargetNames.Num()));
+	}
+	else
+	{
+		StatusText = LOCTEXT("RuleChangedStatus", "规则已更改，重新预览后再应用。");
+	}
+	InvalidatePreview();
+}
+
+void SSKMorphTargetRenameWindow::RefreshSelectedMorphTargetNames()
+{
+	TArray<FName> SelectedNames;
+	AXiSKMbsEditor::GetSelectedMorphTargetNames(SelectedMesh.Get(), SelectedNames);
+	SelectedMorphTargetNames = TSet<FName>(SelectedNames);
 }
 
 void SSKMorphTargetRenameWindow::SetComplexDeleteText(const FText& InText)

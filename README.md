@@ -16,7 +16,7 @@ UE5.5 editor plugin for batch editing Skeletal Mesh morph target names.
   - insert text after specific text
   - complex edit mode
 - Complex edit mode runs in this order:
-  - filter by contains or does-not-contain text
+  - filter by contains text, does-not-contain text, or selected items from the Skeletal Mesh Editor
   - delete specified text, first N characters, and/or last N characters
   - add prefix, suffix, and/or insert text before or after an anchor
   - replace text
@@ -25,6 +25,8 @@ UE5.5 editor plugin for batch editing Skeletal Mesh morph target names.
 - Name collisions are shown as merge actions.
 - Merge actions require a second confirmation before applying.
 - Merge behavior sums morph deltas for matching LOD and `SourceIdx`, keeps one final morph target, and removes the merged sources.
+- The Skeletal Mesh Editor Morph Target Previewer context menu provides `AXi-开始编辑` for the current multi-selection.
+- Context-menu launch selects the mesh, switches to complex edit mode, and configures the selected-items filter automatically.
 
 ## Build
 
