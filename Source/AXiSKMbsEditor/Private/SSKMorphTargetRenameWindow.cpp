@@ -1,7 +1,9 @@
 #include "SSKMorphTargetRenameWindow.h"
 
 #include "AXiMorphTargetSelection.h"
+#include "Animation/AnimCurveMetaData.h"
 #include "Animation/MorphTarget.h"
+#include "Animation/Skeleton.h"
 #include "AssetRegistry/AssetData.h"
 #include "Editor.h"
 #include "Engine/SkeletalMesh.h"
@@ -269,7 +271,19 @@ void SSKMorphTargetRenameWindow::Construct(const FArguments& InArgs)
 				[
 					SNew(STextBlock)
 					.Text(this, &SSKMorphTargetRenameWindow::GetStatusText)
+					.ToolTipText(this, &SSKMorphTargetRenameWindow::GetStatusText)
 					.OverflowPolicy(ETextOverflowPolicy::Ellipsis)
+				]
+
+				+ SHorizontalBox::Slot()
+				.AutoWidth()
+				.Padding(8.0f, 0.0f, 0.0f, 0.0f)
+				[
+					SNew(SButton)
+					.Text(LOCTEXT("SyncMorphCurvesToSkeletonButton", "同步BS曲线到骨骼"))
+					.ToolTipText(LOCTEXT("SyncMorphCurvesToSkeletonTooltip", "将当前 Skeletal Mesh 的所有 Morph Target 同步到其 Skeleton 曲线，并启用 Morph Target 标记。不受改名规则或选中项筛选影响；完成后请保存 Skeleton 资产。"))
+					.IsEnabled_Lambda([this]() { return SelectedMesh.IsValid(); })
+					.OnClicked(this, &SSKMorphTargetRenameWindow::OnSyncMorphCurvesToSkeletonClicked)
 				]
 
 				+ SHorizontalBox::Slot()
@@ -901,6 +915,95 @@ FReply SSKMorphTargetRenameWindow::OnPreviewOrApplyClicked()
 		ApplyPreview();
 	}
 
+	return FReply::Handled();
+}
+
+FReply SSKMorphTargetRenameWindow::OnSyncMorphCurvesToSkeletonClicked()
+{
+	USkeletalMesh* Mesh = SelectedMesh.Get();
+	if (!Mesh)
+	{
+		StatusText = LOCTEXT("NoMeshSyncStatus", "请选择一个 Skeletal Mesh。");
+		return FReply::Handled();
+	}
+
+	USkeleton* Skeleton = Mesh->GetSkeleton();
+	if (!Skeleton)
+	{
+		StatusText = LOCTEXT("NoSkeletonSyncStatus", "当前 Skeletal Mesh 未关联 Skeleton，无法同步曲线。");
+		return FReply::Handled();
+	}
+
+	TSet<FName> MorphNames;
+	TArray<FName> CurvesToAdd;
+	TArray<FName> CurvesToFlag;
+	for (const UMorphTarget* MorphTarget : Mesh->GetMorphTargets())
+	{
+		if (!MorphTarget || MorphNames.Contains(MorphTarget->GetFName()))
+		{
+			continue;
+		}
+
+		const FName MorphName = MorphTarget->GetFName();
+		MorphNames.Add(MorphName);
+		const FCurveMetaData* ExistingCurveMetaData = Skeleton->GetCurveMetaData(MorphName);
+		if (!ExistingCurveMetaData)
+		{
+			CurvesToAdd.Add(MorphName);
+		}
+		else if (!ExistingCurveMetaData->Type.bMorphtarget)
+		{
+			CurvesToFlag.Add(MorphName);
+		}
+	}
+
+	if (MorphNames.IsEmpty())
+	{
+		StatusText = LOCTEXT("NoMorphTargetsSyncStatus", "当前 Skeletal Mesh 没有 Morph Target，无需同步。");
+		return FReply::Handled();
+	}
+
+	if (CurvesToAdd.IsEmpty() && CurvesToFlag.IsEmpty())
+	{
+		StatusText = FText::Format(
+			LOCTEXT("MorphCurvesAlreadySyncedStatus", "{0} 个 BS 曲线已全部同步到 Skeleton「{1}」，无需修改。"),
+			FText::AsNumber(MorphNames.Num()), FText::FromString(Skeleton->GetName()));
+		return FReply::Handled();
+	}
+
+	{
+		const FScopedTransaction Transaction(LOCTEXT("SyncMorphCurvesTransaction", "同步BS曲线到骨骼"));
+		// The skeleton owns the metadata object, which may be created by the first addition.
+		Skeleton->Modify();
+		for (const FName CurveName : CurvesToAdd)
+		{
+			Skeleton->AddCurveMetaData(CurveName, false);
+		}
+
+		// Use the metadata setter shared by UE 5.5 and 5.8 for undo and change notifications.
+		// It preserves existing material flags, linked bones, and LOD settings.
+		UAnimCurveMetaData* MorphCurveMetaData = Skeleton->GetAssetUserData<UAnimCurveMetaData>();
+		check(MorphCurveMetaData);
+		for (const FName CurveName : CurvesToAdd)
+		{
+			MorphCurveMetaData->SetCurveMetaDataMorphTarget(CurveName, true);
+		}
+		for (const FName CurveName : CurvesToFlag)
+		{
+			MorphCurveMetaData->SetCurveMetaDataMorphTarget(CurveName, true);
+		}
+		Skeleton->MarkPackageDirty();
+	}
+
+	StatusText = FText::Format(
+		LOCTEXT("MorphCurvesSyncedStatus", "已同步到 Skeleton「{0}」：新增 {1} 条曲线，补齐 {2} 条 Morph Target 标记，已有 {3} 条。请保存 Skeleton 资产。"),
+		FText::FromString(Skeleton->GetName()),
+		FText::AsNumber(CurvesToAdd.Num()),
+		FText::AsNumber(CurvesToFlag.Num()),
+		FText::AsNumber(MorphNames.Num() - CurvesToAdd.Num() - CurvesToFlag.Num()));
+	FNotificationInfo Info(StatusText);
+	Info.ExpireDuration = 6.0f;
+	FSlateNotificationManager::Get().AddNotification(Info);
 	return FReply::Handled();
 }
 

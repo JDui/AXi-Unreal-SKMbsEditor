@@ -91,6 +91,7 @@ private:
 	void OnMeshSelected(const FAssetData& AssetData);
 	void InvalidatePreview();
 	FReply OnPreviewOrApplyClicked();
+	FReply OnSyncMorphCurvesToSkeletonClicked();
 	void BuildPreview();
 	void ApplyPreview();
 

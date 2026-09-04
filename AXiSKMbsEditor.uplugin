@@ -1,9 +1,9 @@
 {
 	"FileVersion": 3,
-	"Version": 2,
-	"VersionName": "0.2.0",
+	"Version": 3,
+	"VersionName": "0.3.0",
 	"FriendlyName": "AXi SKM BS Editor",
-	"Description": "Editor window for previewing, renaming, and merging skeletal mesh morph targets.",
+	"Description": "Editor window for previewing, renaming, merging skeletal mesh morph targets, and synchronizing morph curves to Skeletons.",
 	"Category": "Animation",
 	"CreatedBy": "AXi",
 	"CanContainContent": false,
